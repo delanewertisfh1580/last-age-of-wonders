@@ -27,9 +27,11 @@ export default defineConfig({
     port: Number(process.env.PORT) || 5173,
     strictPort: false,
     hmr: false,
+    allowedHosts: true,
   },
   preview: {
     host: '0.0.0.0',
+    allowedHosts: true,
   },
   build: {
     outDir: 'dist',

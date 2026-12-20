@@ -1,57 +1,134 @@
+/**
+ * Точка входа демо-кампании (VD-01…VD-06):
+ * полноэкранный изометрический мир, камера с пан/зумом/преследованием,
+ * диегетические карточки у портов, бой с «кокпитом» и тихий HUD.
+ */
 import { GameSession } from './GameSession.js';
 import { BattleSim } from './battle/BattleSim.js';
-import { WorldRenderer } from './render/world.js';
+import { GEO, WorldRenderer, portAnchor, type RenderState } from './render/WorldRenderer.js';
+import {
+  clampCamera,
+  clampZoom,
+  followCamera,
+  type Camera,
+} from './world/iso.js';
+import {
+  createWorld,
+  updateWorld,
+  playerTile,
+  hitTestPort,
+  portDistanceTiles,
+  type WorldState,
+} from './world/sim.js';
 import { WebRngService } from '../../infrastructure/rng/WebRngService.js';
 import { clearSave, hasSave, loadSession, saveSession } from './persistence.js';
-import { render, setStageHint, updateLiveHud, type UiState } from './view.js';
+import {
+  render,
+  positionCard,
+  updateLiveHud,
+  type CardState,
+  type UiState,
+} from './view.js';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('Не найден контейнер #app');
 
 let session: GameSession | null = null;
 let battle: BattleSim | null = null;
-let enemyName: string | null = null;
 let screen: 'start' | 'game' = 'start';
 let message: { text: string; tone: 'ok' | 'bad' } | null = null;
 let saved = hasSave(localStorage);
 let toastTimer: number | undefined;
-let renderer: WorldRenderer | null = null;
+
+let cardPortId: string | null = null;
+let cardTab: CardState['tab'] = 'market';
+let destinationPicking = false;
+let menuOpen = false;
+
+const world: WorldState = createWorld('brass-sea-1');
+const cam: Camera = { fi: 12, fj: 12, zoom: 1 };
+let freeLookUntil = 0;
+
+// ── ввод: пан, зум, клики ──────────────────────────────────────────────────
 
 const held = new Set<string>();
 const touch = { left: false, right: false, forward: false, back: false, fire: false };
 
-function draw(): void {
-  const state: UiState = { session, screen, hasSave: saved, message, enemyName };
-  render(root as HTMLElement, state);
-  const canvas = root?.querySelector<HTMLCanvasElement>('[data-canvas]');
-  renderer = canvas ? new WorldRenderer(canvas) : null;
-  if (renderer && session) {
-    const view = session.view();
-    renderer.draw(
-      {
-        portId: session.portId,
-        status: session.status,
-        voyage: view.voyage
-          ? { from: session.voyage?.from ?? '', to: session.voyage?.to ?? '', progress: view.voyage.progress }
-          : null,
-        battle: session.status === 'combat' ? battle : null,
-        hullRatio: session.hull / session.maxHull,
-      },
-      0,
-      performance.now() / 1000,
-    );
+const pointers = new Map<number, { x: number; y: number }>();
+let dragOrigin: { x: number; y: number } | null = null;
+let dragMoved = false;
+let pinchStartDist = 0;
+let pinchStartZoom = 1;
+
+function canvasElement(): HTMLCanvasElement | null {
+  return root?.querySelector<HTMLCanvasElement>('[data-canvas]') ?? null;
+}
+
+function canvasPoint(event: PointerEvent | MouseEvent): { x: number; y: number } {
+  const canvas = canvasElement();
+  if (!canvas) return { x: 0, y: 0 };
+  const rect = canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+// ── UI-состояние и отрисовка ───────────────────────────────────────────────
+
+let renderer: WorldRenderer | null = null;
+
+function buildUiState(): UiState {
+  const view = session && screen === 'game' ? session.view() : null;
+  const battleUi =
+    battle && session?.status === 'combat'
+      ? {
+          enemyName: battle.enemyName,
+          hp: battle.player.hp,
+          maxHp: battle.player.maxHp,
+          enemyHp: battle.enemy.hp,
+          enemyMaxHp: battle.enemy.maxHp,
+          ready: battle.player.reload <= 0,
+        }
+      : null;
+
+  let card: CardState | null = null;
+  if (cardPortId && view && !battleUi) {
+    const anchor = portAnchor(cardPortId, cam, renderer?.viewport() ?? { width: 960, height: 600 });
+    const current = cardPortId === session?.portId;
+    card = {
+      portId: cardPortId,
+      anchor: anchor ?? { x: 480, y: 300 },
+      tab: current ? cardTab : 'port',
+      current,
+      distanceDays: session ? portDistanceTiles(session.portId, cardPortId) / 5 : 0,
+    };
   }
+
+  return {
+    screen,
+    view,
+    hasSave: saved,
+    message,
+    card,
+    destinationPicking,
+    battle: battleUi,
+    menuOpen,
+  };
+}
+
+function drawUi(): void {
+  render(root as HTMLElement, buildUiState());
 }
 
 function notify(text: string, tone: 'ok' | 'bad'): void {
   message = { text, tone };
-  draw();
+  drawUi();
   if (toastTimer !== undefined) window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     message = null;
-    draw();
+    drawUi();
   }, 3800);
 }
+
+// ── сохранения ─────────────────────────────────────────────────────────────
 
 function persist(): boolean {
   if (!session) return false;
@@ -69,14 +146,22 @@ function applyResult(result: { ok: boolean; message: string }): void {
   notify(result.message, result.ok ? 'ok' : 'bad');
 }
 
+// ── жизненный цикл кампании ────────────────────────────────────────────────
+
 function newGame(): void {
   session = GameSession.create(`run-${Date.now()}`);
   battle = null;
-  enemyName = null;
   screen = 'game';
   message = null;
+  cardPortId = null;
+  destinationPicking = false;
+  menuOpen = false;
+  const start = playerTile(session.portId, null);
+  cam.fi = start.i;
+  cam.fj = start.j;
+  cam.zoom = 1.25;
   persist();
-  draw();
+  drawUi();
 }
 
 function continueGame(): void {
@@ -88,10 +173,16 @@ function continueGame(): void {
   }
   session = loaded.value;
   battle = null;
-  enemyName = null;
   screen = 'game';
   message = null;
-  draw();
+  cardPortId = null;
+  destinationPicking = false;
+  menuOpen = false;
+  const start = playerTile(session.portId, null);
+  cam.fi = start.i;
+  cam.fj = start.j;
+  cam.zoom = 1.25;
+  drawUi();
 }
 
 function startBattle(): void {
@@ -114,15 +205,18 @@ function startBattle(): void {
     new WebRngService(`${session.seed}:battle:${session.day}`),
     setup.loot,
   );
-  enemyName = setup.enemyName;
-  draw();
+  cardPortId = null;
+  const at = playerTile(session.portId, null);
+  cam.fi = at.i;
+  cam.fj = at.j;
+  cam.zoom = 1.15;
+  drawUi();
 }
 
 function finishBattle(won: boolean): void {
   if (!session || !battle) return;
   const result = session.finishCombat(won, battle.player.hp);
   battle = null;
-  enemyName = null;
   persistIfPossible();
   notify(result.message, result.ok ? 'ok' : 'bad');
 }
@@ -134,9 +228,13 @@ function setSail(portId: string): void {
     notify(result.message, 'bad');
     return;
   }
+  cardPortId = null;
+  destinationPicking = false;
   message = null;
-  draw();
+  drawUi();
 }
+
+// ── действия UI ────────────────────────────────────────────────────────────
 
 function handleAction(action: string, element: HTMLElement): void {
   const current = session;
@@ -154,7 +252,19 @@ function handleAction(action: string, element: HTMLElement): void {
       session = null;
       battle = null;
       screen = 'start';
+      cardPortId = null;
+      menuOpen = false;
       notify('Сохранение удалено.', 'ok');
+      return;
+    case 'menu':
+      menuOpen = !menuOpen;
+      drawUi();
+      return;
+    case 'close':
+      cardPortId = null;
+      destinationPicking = false;
+      menuOpen = false;
+      drawUi();
       return;
     case 'save': {
       if (!current) {
@@ -169,11 +279,16 @@ function handleAction(action: string, element: HTMLElement): void {
       notify(ok ? 'Кампания сохранена.' : 'Не удалось сохранить кампанию.', ok ? 'ok' : 'bad');
       return;
     }
-    case 'menu':
-      screen = 'start';
-      battle = null;
-      enemyName = null;
-      draw();
+    case 'tab': {
+      const tab = element.dataset.tab;
+      if (tab === 'market' || tab === 'ship' || tab === 'crew') cardTab = tab;
+      drawUi();
+      return;
+    }
+    case 'sail-from':
+      cardPortId = null;
+      destinationPicking = true;
+      drawUi();
       return;
     default:
       break;
@@ -182,16 +297,20 @@ function handleAction(action: string, element: HTMLElement): void {
   if (!current) return;
 
   switch (action) {
+    case 'sail': {
+      if (cardPortId) setSail(cardPortId);
+      return;
+    }
     case 'buy': {
       const goodId = element.dataset.good;
       const qty = Number(element.dataset.qty ?? 1);
-      if (goodId) applyResult(current.buy(goodId, qty));
+      if (goodId) applyResult(current.buy(goodId as never, qty));
       return;
     }
     case 'sell': {
       const goodId = element.dataset.good;
       const qty = Number(element.dataset.qty ?? 1);
-      if (goodId) applyResult(current.sell(goodId, qty));
+      if (goodId) applyResult(current.sell(goodId as never, qty));
       return;
     }
     case 'repair':
@@ -215,28 +334,126 @@ function actionElement(target: EventTarget | null): HTMLElement | null {
 }
 
 root.addEventListener('click', (event) => {
-  if (session && session.status === 'port' && renderer) {
-    const canvas = event.target instanceof Element ? event.target.closest('[data-canvas]') : null;
-    if (canvas) {
-      const portId = renderer.hitTest(event.clientX, event.clientY);
-      if (portId && portId !== session.portId) {
-        setSail(portId);
-        return;
-      }
-    }
-  }
   const element = actionElement(event.target);
-  if (!element) return;
-  handleAction(element.dataset.action ?? '', element);
+  if (element) {
+    handleAction(element.dataset.action ?? '', element);
+    return;
+  }
+  if (dragMoved) return;
 });
 
-root.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter' && event.key !== ' ') return;
-  const element = actionElement(event.target);
-  if (!element || element.tagName === 'BUTTON') return;
-  event.preventDefault();
-  handleAction(element.dataset.action ?? '', element);
+// ── мышь/тач на canvas: клик по объектам карты ─────────────────────────────
+
+function handleWorldTap(x: number, y: number): void {
+  if (screen !== 'game' || !session) return;
+  const vp = renderer?.viewport() ?? { width: 960, height: 600 };
+  const portId = hitTestPort(x, y, cam, vp, GEO);
+  if (destinationPicking) {
+    if (portId && portId !== session.portId) setSail(portId);
+    else {
+      destinationPicking = false;
+      drawUi();
+    }
+    return;
+  }
+  if (portId) {
+    cardPortId = portId;
+    cardTab = 'market';
+    menuOpen = false;
+  } else {
+    cardPortId = null;
+    menuOpen = false;
+  }
+  drawUi();
+}
+
+root.addEventListener('pointerdown', (event) => {
+  const holdElement = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-hold]') : null;
+  if (holdElement) {
+    event.preventDefault();
+    const key = holdElement.dataset.hold;
+    if (key && key in touch) (touch as unknown as Record<string, boolean>)[key] = true;
+    return;
+  }
+
+  const canvas = event.target instanceof Element ? event.target.closest('[data-canvas]') : null;
+  if (!canvas) return;
+
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinchStartDist = Math.hypot(a.x - b.x, a.y - b.y);
+    pinchStartZoom = cam.zoom;
+    dragOrigin = null;
+    return;
+  }
+  dragOrigin = { x: event.clientX, y: event.clientY };
+  dragMoved = false;
 });
+
+root.addEventListener('pointermove', (event) => {
+  if (!pointers.has(event.pointerId)) return;
+  pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+  if (pointers.size === 2 && pinchStartDist > 0) {
+    const [a, b] = [...pointers.values()];
+    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+    cam.zoom = clampZoom(pinchStartZoom * (dist / pinchStartDist));
+    freeLookUntil = performance.now() + 3600;
+    return;
+  }
+
+  if (dragOrigin) {
+    const dx = event.clientX - dragOrigin.x;
+    const dy = event.clientY - dragOrigin.y;
+    if (!dragMoved && Math.hypot(dx, dy) > 6) dragMoved = true;
+    if (dragMoved) {
+      const k = cam.zoom;
+      cam.fi -= (dx / (32 * k) + dy / (16 * k)) * 0.5;
+      cam.fj -= (dy / (16 * k) - dx / (32 * k)) * 0.5;
+      dragOrigin = { x: event.clientX, y: event.clientY };
+      freeLookUntil = performance.now() + 3600;
+    }
+  }
+});
+
+function endPointer(event: PointerEvent): void {
+  const holdElement = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-hold]') : null;
+  if (holdElement) {
+    const key = holdElement.dataset.hold;
+    if (key && key in touch) (touch as unknown as Record<string, boolean>)[key] = false;
+    return;
+  }
+  const wasTap = dragOrigin !== null && !dragMoved && pointers.size === 1;
+  pointers.delete(event.pointerId);
+  if (pointers.size < 2) pinchStartDist = 0;
+  dragOrigin = null;
+  if (wasTap) {
+    const pt = canvasPoint(event);
+    handleWorldTap(pt.x, pt.y);
+  }
+}
+root.addEventListener('pointerup', endPointer);
+root.addEventListener('pointercancel', (event) => {
+  pointers.delete(event.pointerId);
+  dragOrigin = null;
+  const key = (event.target instanceof Element ? event.target.closest<HTMLElement>('[data-hold]') : null)?.dataset.hold;
+  if (key && key in touch) (touch as unknown as Record<string, boolean>)[key] = false;
+});
+
+root.addEventListener(
+  'wheel',
+  (event) => {
+    const canvas = event.target instanceof Element ? event.target.closest('[data-canvas]') : null;
+    if (!canvas) return;
+    event.preventDefault();
+    cam.zoom = clampZoom(cam.zoom * (event.deltaY > 0 ? 0.92 : 1.08));
+    freeLookUntil = performance.now() + 3600;
+  },
+  { passive: false },
+);
+
+// ── клавиатура ─────────────────────────────────────────────────────────────
 
 function setHeld(name: string, pressed: boolean): void {
   if (pressed) held.add(name);
@@ -244,6 +461,13 @@ function setHeld(name: string, pressed: boolean): void {
 }
 
 window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    cardPortId = null;
+    destinationPicking = false;
+    menuOpen = false;
+    drawUi();
+    return;
+  }
   if (screen !== 'game') return;
   if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) {
     event.preventDefault();
@@ -251,33 +475,12 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-window.addEventListener('keyup', (event) => {
-  setHeld(event.code, false);
-});
+window.addEventListener('keyup', (event) => setHeld(event.code, false));
 
 window.addEventListener('blur', () => {
   held.clear();
   touch.left = touch.right = touch.forward = touch.back = touch.fire = false;
 });
-
-// Удержание экранных кнопок (мобильные/тач).
-root.addEventListener('pointerdown', (event) => {
-  const element = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-hold]') : null;
-  if (!element) return;
-  event.preventDefault();
-  const key = element.dataset.hold;
-  if (key && key in touch) (touch as unknown as Record<string, boolean>)[key] = true;
-});
-
-function releaseTouch(event: PointerEvent): void {
-  const element = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-hold]') : null;
-  if (!element) return;
-  const key = element.dataset.hold;
-  if (key && key in touch) (touch as unknown as Record<string, boolean>)[key] = false;
-}
-root.addEventListener('pointerup', releaseTouch);
-root.addEventListener('pointercancel', releaseTouch);
-root.addEventListener('pointerleave', releaseTouch);
 
 function readInput(): { throttle: number; turn: number; fire: boolean } {
   const forward = held.has('KeyW') || held.has('ArrowUp') || touch.forward;
@@ -291,11 +494,13 @@ function readInput(): { throttle: number; turn: number; fire: boolean } {
   };
 }
 
-let lastTime = performance.now();
+// ── главный цикл ───────────────────────────────────────────────────────────
 
 function frame(now: number): void {
   const dt = Math.min(0.06, (now - lastTime) / 1000);
   lastTime = now;
+
+  updateWorld(world, dt);
 
   if (screen === 'game' && session) {
     if (session.status === 'sailing') {
@@ -304,9 +509,8 @@ function frame(now: number): void {
       else if (result === 'arrived') {
         persistIfPossible();
         notify(`Ошвартовались: ${session.view().portName}.`, 'ok');
-      } else {
-        updateLiveHud(root as HTMLElement, session.hull, session.maxHull, session.voyage?.progress ?? null);
-        setStageHint(root as HTMLElement, 'Судно в пути');
+      } else if (session.voyage) {
+        updateLiveHud(root as HTMLElement, session.hull, session.maxHull, session.voyage.progress);
       }
     } else if (session.status === 'combat' && battle) {
       battle.update(dt, readInput());
@@ -315,28 +519,82 @@ function frame(now: number): void {
       else if (battle.status === 'defeat') finishBattle(false);
     }
 
-    if (renderer) {
-      renderer.draw(
-        {
-          portId: session.portId,
-          status: session.status,
-          voyage: session.voyage
-            ? {
-                from: session.voyage.from,
-                to: session.voyage.to,
-                progress: session.voyage.progress,
-              }
-            : null,
-          battle: session.status === 'combat' ? battle : null,
-          hullRatio: session.hull / session.maxHull,
-        },
-        dt,
-        now / 1000,
-      );
+    // Камера: преследование игрока, если пользователь не осматривается.
+    if (now > freeLookUntil && session.status !== 'combat') {
+      const at = playerTile(session.portId, session.status === 'sailing' ? session.voyage : null);
+      const followed = followCamera(cam, at.i + 2, at.j + 2, dt);
+      cam.fi = followed.fi;
+      cam.fj = followed.fj;
     }
+    const clamped = clampCamera(cam, renderer?.viewport() ?? { width: 960, height: 600 }, GEO);
+    cam.fi = clamped.fi;
+    cam.fj = clamped.fj;
+    cam.zoom = clamped.zoom;
   }
+
+  if (renderer) {
+    const battleView =
+      battle && session?.status === 'combat'
+        ? {
+            player: {
+              x: battle.player.x,
+              y: battle.player.y,
+              heading: battle.player.heading,
+              hp: battle.player.hp,
+              maxHp: battle.player.maxHp,
+              reload01: 1 - Math.min(1, battle.player.reload / Math.max(0.01, battle.player.reloadTime)),
+            },
+            enemy: {
+              x: battle.enemy.x,
+              y: battle.enemy.y,
+              heading: battle.enemy.heading,
+              hp: battle.enemy.hp,
+              maxHp: battle.enemy.maxHp,
+              reload01: 0,
+            },
+            shots: battle.drainShots(),
+          }
+        : null;
+
+    const playerPos =
+      session && screen === 'game' && session.status !== 'combat'
+        ? playerTile(session.portId, session.status === 'sailing' ? session.voyage : null)
+        : null;
+
+    const state: RenderState = {
+      world,
+      mode: battleView ? 'battle' : 'world',
+      player: playerPos,
+      portId: session?.portId ?? '',
+      selectedPort: cardPortId,
+      destinationPicking,
+      battle: battleView,
+    };
+    renderer.draw(state, cam, now / 1000);
+  }
+
+  // Карточка держится за объектом при движении камеры.
+  if (cardPortId && session) {
+    const anchor = portAnchor(cardPortId, cam, renderer?.viewport() ?? { width: 960, height: 600 });
+    if (anchor) positionCard(root as HTMLElement, anchor);
+  }
+
   requestAnimationFrame(frame);
 }
 
-draw();
+// ── запуск ─────────────────────────────────────────────────────────────────
+
+function ensureRenderer(): void {
+  const canvas = canvasElement();
+  if (canvas && !renderer) renderer = new WorldRenderer(canvas);
+}
+
+drawUi();
+ensureRenderer();
+
+// render() мог пересоздать canvas — перепроверяем после первой сборки.
+const observer = new MutationObserver(() => ensureRenderer());
+observer.observe(root as HTMLElement, { childList: true });
+
+let lastTime = performance.now();
 requestAnimationFrame(frame);
