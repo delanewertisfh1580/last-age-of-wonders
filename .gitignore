@@ -3,4 +3,6 @@ dist/
 ci-report.json
 coverage/
 trace/dist/
+artifacts/
 *.log
+package-lock.json

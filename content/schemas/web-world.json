@@ -1,0 +1,164 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "web-world",
+  "title": "WebWorldConfig — визуальный конфиг демо-кампании",
+  "type": "object",
+  "required": ["version", "grid", "palette", "factions", "islands", "ports", "routes", "traffic", "signals", "ambient"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "meta": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "seed": { "type": "string" },
+        "note": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "grid": {
+      "type": "object",
+      "required": ["tiles", "tileW", "tileH", "blockH"],
+      "additionalProperties": false,
+      "properties": {
+        "tiles": { "type": "integer", "minimum": 16, "maximum": 128 },
+        "tileW": { "type": "number", "exclusiveMinimum": 0 },
+        "tileH": { "type": "number", "exclusiveMinimum": 0 },
+        "blockH": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "palette": {
+      "type": "object",
+      "required": ["seaDeep", "seaMid", "seaShallow", "seaFoam", "seaCrest", "horizon", "vignette", "label", "labelShadow"],
+      "additionalProperties": false,
+      "properties": {
+        "seaDeep": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "seaMid": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "seaShallow": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "seaFoam": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "seaCrest": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "horizon": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "vignette": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "label": { "type": "string" },
+        "labelShadow": { "type": "string" }
+      }
+    },
+    "factions": {
+      "type": "object",
+      "minProperties": 4,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["displayName", "accent", "accent2", "roof", "wall", "glow", "fog"],
+        "additionalProperties": false,
+        "properties": {
+          "displayName": { "type": "string", "minLength": 1 },
+          "accent": { "type": "string" },
+          "accent2": { "type": "string" },
+          "roof": { "type": "string" },
+          "wall": { "type": "string" },
+          "glow": { "type": "string" },
+          "fog": { "type": "string" }
+        }
+      }
+    },
+    "islands": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["id", "cx", "cy", "r", "wobble", "seed", "tone"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "cx": { "type": "number" },
+          "cy": { "type": "number" },
+          "r": { "type": "number", "minimum": 1.5, "maximum": 12 },
+          "wobble": { "type": "number", "minimum": 0, "maximum": 0.6 },
+          "seed": { "type": "integer", "minimum": 0 },
+          "tone": { "type": "string", "enum": ["rock", "crystal", "metal", "field", "bone"] }
+        }
+      }
+    },
+    "ports": {
+      "type": "array",
+      "minItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "tagline", "faction", "size", "island", "di", "dj", "prices", "stock", "demand", "tariff"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "name": { "type": "string", "minLength": 1 },
+          "tagline": { "type": "string" },
+          "faction": { "type": "string", "minLength": 1 },
+          "size": { "type": "string", "enum": ["capital", "town"] },
+          "island": { "type": "string", "minLength": 1 },
+          "di": { "type": "number" },
+          "dj": { "type": "number" },
+          "prices": { "$ref": "#/definitions/goodMap" },
+          "stock": { "$ref": "#/definitions/goodMap" },
+          "demand": { "$ref": "#/definitions/goodMap" },
+          "tariff": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "routes": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": { "type": "string", "minLength": 1 }
+      }
+    },
+    "traffic": {
+      "type": "object",
+      "required": ["ships", "speedMin", "speedMax"],
+      "additionalProperties": false,
+      "properties": {
+        "ships": { "type": "integer", "minimum": 1, "maximum": 24 },
+        "speedMin": { "type": "number", "exclusiveMinimum": 0 },
+        "speedMax": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "signals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "label"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "type": { "type": "string", "enum": ["cataclysm", "battle", "boom"] },
+          "i": { "type": "number" },
+          "j": { "type": "number" },
+          "port": { "type": "string" },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "ambient": {
+      "type": "object",
+      "required": ["gulls", "clouds", "crestsPerIsland"],
+      "additionalProperties": false,
+      "properties": {
+        "gulls": { "type": "integer", "minimum": 0, "maximum": 24 },
+        "clouds": { "type": "integer", "minimum": 0, "maximum": 12 },
+        "crestsPerIsland": { "type": "integer", "minimum": 0, "maximum": 64 }
+      }
+    }
+  },
+  "definitions": {
+    "goodMap": {
+      "type": "object",
+      "required": ["grain", "iron", "aether"],
+      "additionalProperties": false,
+      "properties": {
+        "grain": { "type": "number" },
+        "iron": { "type": "number" },
+        "aether": { "type": "number" }
+      }
+    }
+  }
+}

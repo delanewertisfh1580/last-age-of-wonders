@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "meta": {
+    "title": "Море Латуни и Эфира",
+    "seed": "brass-sea-1",
+    "note": "Визуальный конфиг демо-кампании: данные, а не код (INT-07). Схема — schemas/web-world.json."
+  },
+  "grid": { "tiles": 46, "tileW": 64, "tileH": 32, "blockH": 14 },
+  "palette": {
+    "seaDeep": "#0d2b3a",
+    "seaMid": "#14455a",
+    "seaShallow": "#1e6274",
+    "seaFoam": "#79d2c6",
+    "seaCrest": "#e9c27a",
+    "horizon": "#f2c98a",
+    "vignette": "#081c28",
+    "label": "#f6ecd8",
+    "labelShadow": "rgba(8, 20, 30, 0.75)"
+  },
+  "factions": {
+    "industrial-steam": {
+      "displayName": "Индустриальный союз",
+      "accent": "#e8a24a",
+      "accent2": "#c96f2e",
+      "roof": "#7a4a2b",
+      "wall": "#b98a54",
+      "glow": "#ffb347",
+      "fog": "rgba(232, 162, 74, 0.10)"
+    },
+    "ancient-arcane": {
+      "displayName": "Магистериум",
+      "accent": "#8fb8ff",
+      "accent2": "#7a5cf0",
+      "roof": "#3b4a86",
+      "wall": "#5c6fb8",
+      "glow": "#b48bff",
+      "fog": "rgba(143, 184, 255, 0.10)"
+    },
+    "necromantic-corpse": {
+      "displayName": "Пепельный Предел",
+      "accent": "#79c98a",
+      "accent2": "#2f5c46",
+      "roof": "#24352c",
+      "wall": "#3c5244",
+      "glow": "#5cff9e",
+      "fog": "rgba(121, 201, 138, 0.14)"
+    },
+    "living-artifact": {
+      "displayName": "Янтарная Кузнь",
+      "accent": "#ffc861",
+      "accent2": "#d98e2b",
+      "roof": "#8a6224",
+      "wall": "#c9a24d",
+      "glow": "#ffdf8e",
+      "fog": "rgba(255, 200, 97, 0.10)"
+    }
+  },
+  "islands": [
+    { "id": "isle-brass", "cx": 10, "cy": 9, "r": 5.4, "wobble": 0.22, "seed": 11, "tone": "rock" },
+    { "id": "isle-aether", "cx": 25, "cy": 6.5, "r": 4.8, "wobble": 0.28, "seed": 23, "tone": "crystal" },
+    { "id": "isle-amber", "cx": 38, "cy": 12, "r": 5.0, "wobble": 0.2, "seed": 37, "tone": "metal" },
+    { "id": "isle-grain", "cx": 7.5, "cy": 23, "r": 5.6, "wobble": 0.18, "seed": 41, "tone": "field" },
+    { "id": "isle-iron", "cx": 21, "cy": 19, "r": 3.6, "wobble": 0.3, "seed": 53, "tone": "rock" },
+    { "id": "isle-garden", "cx": 38.5, "cy": 27, "r": 4.2, "wobble": 0.24, "seed": 67, "tone": "metal" },
+    { "id": "isle-veil", "cx": 12.5, "cy": 35, "r": 4.4, "wobble": 0.26, "seed": 79, "tone": "crystal" },
+    { "id": "isle-ash", "cx": 28, "cy": 38, "r": 5.2, "wobble": 0.32, "seed": 83, "tone": "bone" }
+  ],
+  "ports": [
+    {
+      "id": "brasshaven",
+      "name": "Латунная Гавань",
+      "tagline": "Трубы, доки, пар",
+      "faction": "industrial-steam",
+      "size": "capital",
+      "island": "isle-brass",
+      "di": -0.6,
+      "dj": 1.2,
+      "prices": { "grain": 16, "iron": 20, "aether": 80 },
+      "stock": { "grain": 50, "iron": 80, "aether": 20 },
+      "demand": { "grain": 1.1, "iron": 1.0, "aether": 1.15 },
+      "tariff": 0.01
+    },
+    {
+      "id": "ironcove",
+      "name": "Железная Бухта",
+      "tagline": "Литейни и верфи",
+      "faction": "industrial-steam",
+      "size": "town",
+      "island": "isle-iron",
+      "di": 0.4,
+      "dj": 0.6,
+      "prices": { "grain": 14, "iron": 18, "aether": 70 },
+      "stock": { "grain": 60, "iron": 90, "aether": 30 },
+      "demand": { "grain": 1.0, "iron": 1.1, "aether": 1.1 },
+      "tariff": 0.01
+    },
+    {
+      "id": "grainreach",
+      "name": "Хлебный Берег",
+      "tagline": "Поля и амбары",
+      "faction": "industrial-steam",
+      "size": "town",
+      "island": "isle-grain",
+      "di": 0.8,
+      "dj": -0.4,
+      "prices": { "grain": 11, "iron": 24, "aether": 78 },
+      "stock": { "grain": 70, "iron": 40, "aether": 30 },
+      "demand": { "grain": 0.85, "iron": 1.15, "aether": 1.0 },
+      "tariff": 0.0
+    },
+    {
+      "id": "aetherport",
+      "name": "Эфирный Порт",
+      "tagline": "Магистериум и обсерватория",
+      "faction": "ancient-arcane",
+      "size": "capital",
+      "island": "isle-aether",
+      "di": -0.4,
+      "dj": 0.8,
+      "prices": { "grain": 22, "iron": 26, "aether": 66 },
+      "stock": { "grain": 30, "iron": 60, "aether": 70 },
+      "demand": { "grain": 1.2, "iron": 1.05, "aether": 0.95 },
+      "tariff": 0.02
+    },
+    {
+      "id": "veilmarket",
+      "name": "Рынок Покрова",
+      "tagline": "Контрабанда и слухи",
+      "faction": "ancient-arcane",
+      "size": "town",
+      "island": "isle-veil",
+      "di": -0.2,
+      "dj": 1.0,
+      "prices": { "grain": 18, "iron": 26, "aether": 70 },
+      "stock": { "grain": 80, "iron": 60, "aether": 60 },
+      "demand": { "grain": 1.0, "iron": 1.05, "aether": 1.3 },
+      "tariff": 0.06
+    },
+    {
+      "id": "ashreef",
+      "name": "Пепельный Риф",
+      "tagline": "Кости, туман и зелёный маяк",
+      "faction": "necromantic-corpse",
+      "size": "town",
+      "island": "isle-ash",
+      "di": 0.2,
+      "dj": 0.4,
+      "prices": { "grain": 26, "iron": 15, "aether": 62 },
+      "stock": { "grain": 25, "iron": 85, "aether": 55 },
+      "demand": { "grain": 1.35, "iron": 0.9, "aether": 1.05 },
+      "tariff": 0.04
+    },
+    {
+      "id": "amberstead",
+      "name": "Янтарный Стан",
+      "tagline": "Пульсирующий металл",
+      "faction": "living-artifact",
+      "size": "capital",
+      "island": "isle-amber",
+      "di": -0.6,
+      "dj": 0.6,
+      "prices": { "grain": 20, "iron": 28, "aether": 74 },
+      "stock": { "grain": 45, "iron": 70, "aether": 45 },
+      "demand": { "grain": 1.1, "iron": 1.25, "aether": 1.0 },
+      "tariff": 0.03
+    },
+    {
+      "id": "coppergarden",
+      "name": "Медный Сад",
+      "tagline": "Геометрические сады",
+      "faction": "living-artifact",
+      "size": "town",
+      "island": "isle-garden",
+      "di": 0.6,
+      "dj": 0.8,
+      "prices": { "grain": 15, "iron": 22, "aether": 68 },
+      "stock": { "grain": 55, "iron": 55, "aether": 50 },
+      "demand": { "grain": 0.95, "iron": 1.1, "aether": 1.15 },
+      "tariff": 0.02
+    }
+  ],
+  "routes": [
+    ["brasshaven", "grainreach"],
+    ["brasshaven", "ironcove"],
+    ["brasshaven", "aetherport"],
+    ["grainreach", "veilmarket"],
+    ["ironcove", "aetherport"],
+    ["ironcove", "veilmarket"],
+    ["ironcove", "ashreef"],
+    ["aetherport", "amberstead"],
+    ["veilmarket", "ashreef"],
+    ["amberstead", "coppergarden"],
+    ["coppergarden", "ashreef"],
+    ["coppergarden", "ironcove"]
+  ],
+  "traffic": {
+    "ships": 8,
+    "speedMin": 0.55,
+    "speedMax": 1.15
+  },
+  "signals": [
+    {
+      "id": "rift-cataclysm",
+      "type": "cataclysm",
+      "i": 41,
+      "j": 41,
+      "label": "Рифт катаклизма"
+    },
+    {
+      "id": "smoke-battle",
+      "type": "battle",
+      "i": 17,
+      "j": 28,
+      "label": "Место боя"
+    },
+    {
+      "id": "boom-amberstead",
+      "type": "boom",
+      "port": "amberstead",
+      "label": "Торговый бум"
+    }
+  ],
+  "ambient": {
+    "gulls": 6,
+    "clouds": 4,
+    "crestsPerIsland": 14
+  }
+}
